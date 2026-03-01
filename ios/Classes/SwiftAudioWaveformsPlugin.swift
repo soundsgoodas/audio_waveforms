@@ -192,24 +192,26 @@ public class SwiftAudioWaveformsPlugin: NSObject, FlutterPlugin {
     
     func createOrUpdateExtractor(playerKey: String, result: @escaping FlutterResult,path: String?, noOfSamples: Int?) {
         if(!(path ?? "").isEmpty) {
-            do {
-                let audioUrl = URL.init(string: path!)
-                if(audioUrl == nil){
-                    result(FlutterError(code: Constants.audioWaveforms, message: "Failed to initialise Url from provided audio file", details: "If path contains `file://` try removing it"))
-                    return
-                }
-                extractors[playerKey]?.cancel()
-                let newExtractor = try WaveformExtractor(url: audioUrl!, flutterResult: result, channel: flutterChannel)
-                extractors[playerKey] = newExtractor
-                Task {
-                    await newExtractor
-                        .extractWaveform(samplesPerPixel: noOfSamples, playerKey: playerKey,
-                                         onExtractionComplete: { data in
-                            result(data)
-                        })
-                }
-            } catch {
-                result(FlutterError(code: Constants.audioWaveforms, message: "Failed to decode audio file", details: nil))
+            let audioUrl = URL.init(string: path!)
+            if(audioUrl == nil){
+                result(FlutterError(code: Constants.audioWaveforms, message: "Failed to initialise Url from provided audio file", details: "If path contains `file://` try removing it"))
+                return
+            }
+            extractors[playerKey]?.cancel()
+            let newExtractor = WaveformExtractor(url: audioUrl!, flutterResult: result, channel: flutterChannel)
+            extractors[playerKey] = newExtractor
+            Task {
+                await newExtractor
+                    .extractWaveform(
+                        samplesPerPixel: noOfSamples,
+                        playerKey: playerKey,
+                        sendProgressUpdates: false,
+                        onExtractionComplete: { data in
+                            DispatchQueue.main.async {
+                                result(data)
+                            }
+                        }
+                    )
             }
         } else {
             result(FlutterError(code: Constants.audioWaveforms, message: "Audio file path can't be empty or null", details: nil))

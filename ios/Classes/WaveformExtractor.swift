@@ -4,6 +4,7 @@ import AVFoundation
 public class WaveformExtractor {
 
     public private(set) var audioFile: AVAudioFile?
+    private let url: URL
     private var result: FlutterResult
     var flutterChannel: FlutterMethodChannel
     private var waveformData = Array<Float>()
@@ -25,16 +26,11 @@ public class WaveformExtractor {
             }
         }
     }
-    public init(url: URL, flutterResult: @escaping FlutterResult, channel: FlutterMethodChannel) throws {
+
+    public init(url: URL, flutterResult: @escaping FlutterResult, channel: FlutterMethodChannel) {
+        self.url = url
         result = flutterResult
         self.flutterChannel = channel
-        do {
-            audioFile = try AVAudioFile(forReading: url)
-        } catch {
-            audioFile = nil
-            result(FlutterError(code: Constants.audioWaveforms, message: error.localizedDescription, details: "Couldn't initialise AVAudioFile from \(url.absoluteString)"))
-
-        }
     }
 
     deinit {
@@ -46,8 +42,18 @@ public class WaveformExtractor {
         offset: Int? = 0,
         length: UInt? = nil,
         playerKey: String,
+        sendProgressUpdates: Bool = true,
         onExtractionComplete: ([Float]?) -> Void
     ) async -> Void {
+        do {
+            audioFile = try AVAudioFile(forReading: url)
+        } catch {
+            sendErrorToFlutter(
+                message: error.localizedDescription,
+                details: "Couldn't initialise AVAudioFile from \(url.absoluteString)"
+            )
+            return
+        }
         guard let audioFile = audioFile else { return }
         
         /// Prevent division by zero, + minimum resolution
@@ -117,12 +123,14 @@ public class WaveformExtractor {
                 )
             }
             
-            let progress = Float(i - startIndex + 1) / Float(endIndex - startIndex)
-            await sendWaveformDataToFlutter(
-                waveformStorage: waveformStorage,
-                progress: progress,
-                playerKey: playerKey
-            )
+            if sendProgressUpdates {
+                let progress = Float(i - startIndex + 1) / Float(endIndex - startIndex)
+                await sendWaveformDataToFlutter(
+                    waveformStorage: waveformStorage,
+                    progress: progress,
+                    playerKey: playerKey
+                )
+            }
             
             startFrame += AVAudioFramePosition(framesPerBuffer)
             if startFrame + AVAudioFramePosition(framesPerBuffer) > totalFrames {
